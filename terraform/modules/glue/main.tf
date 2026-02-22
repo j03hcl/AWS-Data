@@ -29,26 +29,16 @@ resource "aws_glue_crawler" "raw" {
   name          = "${var.project_name}-raw-crawler"
   role          = var.glue_role_arn
   database_name = var.raw_database_name
-  description   = "Crawler para la capa raw: mapea CSVs de cencommerce al catálogo Glue."
+  description   = "Crawler para la capa raw: mapea CSVs al catálogo Glue."
   classifiers   = [aws_glue_classifier.csv.name]
 
-  s3_target {
-    path = "s3://${var.raw_bucket_name}/customers/"
+  dynamic "s3_target" {
+    for_each = var.raw_table_prefixes
+    content {
+      path = "s3://${var.raw_bucket_name}/${s3_target.value}/"
+    }
   }
 
-  s3_target {
-    path = "s3://${var.raw_bucket_name}/products/"
-  }
-
-  s3_target {
-    path = "s3://${var.raw_bucket_name}/orders/"
-  }
-
-  s3_target {
-    path = "s3://${var.raw_bucket_name}/order_items/"
-  }
-
-  # Sin schedule: disparado por Airflow
   schedule = null
 
   configuration = jsonencode({
@@ -75,20 +65,11 @@ resource "aws_glue_crawler" "silver" {
   database_name = var.silver_database_name
   description   = "Crawler para la capa silver: mapea Parquet limpio al catálogo."
 
-  s3_target {
-    path = "s3://${var.silver_bucket_name}/customers/"
-  }
-
-  s3_target {
-    path = "s3://${var.silver_bucket_name}/products/"
-  }
-
-  s3_target {
-    path = "s3://${var.silver_bucket_name}/orders/"
-  }
-
-  s3_target {
-    path = "s3://${var.silver_bucket_name}/order_items/"
+  dynamic "s3_target" {
+    for_each = var.raw_table_prefixes
+    content {
+      path = "s3://${var.silver_bucket_name}/${s3_target.value}/"
+    }
   }
 
   schedule = null
@@ -113,20 +94,11 @@ resource "aws_glue_crawler" "gold" {
   database_name = var.gold_database_name
   description   = "Crawler para la capa gold: mapea star schema al catálogo."
 
-  s3_target {
-    path = "s3://${var.gold_bucket_name}/dim_customers/"
-  }
-
-  s3_target {
-    path = "s3://${var.gold_bucket_name}/dim_products/"
-  }
-
-  s3_target {
-    path = "s3://${var.gold_bucket_name}/fact_orders/"
-  }
-
-  s3_target {
-    path = "s3://${var.gold_bucket_name}/agg_daily_revenue/"
+  dynamic "s3_target" {
+    for_each = var.gold_table_prefixes
+    content {
+      path = "s3://${var.gold_bucket_name}/${s3_target.value}/"
+    }
   }
 
   schedule = null
@@ -149,12 +121,12 @@ resource "aws_glue_crawler" "gold" {
 resource "aws_glue_job" "bronze_to_silver" {
   name              = "${var.project_name}-bronze-to-silver"
   role_arn          = var.glue_role_arn
-  description       = "ETL: lee CSVs raw, limpia y tipad, escribe Parquet en silver."
-  glue_version      = "4.0"
-  worker_type       = "G.1X" # 2 vCPU, 8GB RAM - mínimo disponible
-  number_of_workers = 2      # 1 driver + 1 executor (mínimo = 2)
-  max_retries       = 0      # Sin reintentos en demo (control de costos)
-  timeout           = 30     # 30 minutos hard limit
+  description       = "ETL: lee CSVs raw, limpia y tipado, escribe Parquet en silver."
+  glue_version      = var.glue_version
+  worker_type       = var.worker_type
+  number_of_workers = var.num_workers
+  max_retries       = var.max_retries
+  timeout           = var.job_timeout_minutes
 
   command {
     name            = "glueetl"
@@ -185,11 +157,11 @@ resource "aws_glue_job" "silver_to_gold" {
   name              = "${var.project_name}-silver-to-gold"
   role_arn          = var.glue_role_arn
   description       = "ETL: construye star schema (dim/fact) y agregados en la capa gold."
-  glue_version      = "4.0"
-  worker_type       = "G.1X"
-  number_of_workers = 2
-  max_retries       = 0
-  timeout           = 30
+  glue_version      = var.glue_version
+  worker_type       = var.worker_type
+  number_of_workers = var.num_workers
+  max_retries       = var.max_retries
+  timeout           = var.job_timeout_minutes
 
   command {
     name            = "glueetl"
@@ -219,11 +191,11 @@ resource "aws_glue_job" "redshift_loader" {
   name              = "${var.project_name}-redshift-loader"
   role_arn          = var.glue_role_arn
   description       = "ETL: carga tablas gold desde S3 a Redshift Serverless via JDBC."
-  glue_version      = "4.0"
-  worker_type       = "G.1X"
-  number_of_workers = 2
-  max_retries       = 0
-  timeout           = 30
+  glue_version      = var.glue_version
+  worker_type       = var.worker_type
+  number_of_workers = var.num_workers
+  max_retries       = var.max_retries
+  timeout           = var.job_timeout_minutes
   connections       = [aws_glue_connection.redshift.name]
 
   command {
@@ -240,8 +212,8 @@ resource "aws_glue_job" "redshift_loader" {
     "--TempDir"                          = "s3://${var.scripts_bucket_name}/temp/"
     "--GOLD_BUCKET"                      = var.gold_bucket_name
     "--REDSHIFT_CONNECTION"              = aws_glue_connection.redshift.name
-    "--REDSHIFT_DATABASE"                = "cenco-demo"
-    "--REDSHIFT_SCHEMA"                  = "gold"
+    "--REDSHIFT_DATABASE"                = var.redshift_db_name
+    "--REDSHIFT_SCHEMA"                  = var.redshift_schema
     "--REDSHIFT_WORKGROUP"               = var.redshift_workgroup_name
   }
 

@@ -26,6 +26,13 @@ variable "base_capacity" {
 }
 
 variable "db_name" {
-  type    = string
-  default = "cenco-demo"
+  type        = string
+  description = "Nombre de la base de datos en Redshift Serverless."
+  default     = "cenco-demo"
+}
+
+variable "admin_username" {
+  type        = string
+  description = "Nombre del usuario admin de Redshift."
+  default     = "adminuser"
 }

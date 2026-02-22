@@ -23,7 +23,7 @@ redshift_base_capacity = 8
 # ── Snowflake (opcional) ──────────────────────────────────────────────────────
 enable_snowflake = false
 
-# Solo necesario si enable_snowflake = true:
+# Solo necesario si enable_snowflake = false:
 # snowflake_account  = "ACL-CENCO-XXX"
 # snowflake_username = "ACL-XXX"
 # snowflake_password = "..."

@@ -54,6 +54,48 @@ variable "redshift_base_capacity" {
   }
 }
 
+variable "redshift_db_name" {
+  description = "Nombre de la base de datos en Redshift y prefijo para las DBs de Glue Catalog (ej: 'cenco-demo' → cenco-demo_raw, cenco-demo_silver, cenco-demo_gold)."
+  type        = string
+  default     = "cenco-demo"
+}
+
+variable "redshift_admin_username" {
+  description = "Nombre del usuario admin de Redshift Serverless."
+  type        = string
+  default     = "adminuser"
+}
+
+variable "glue_worker_type" {
+  description = "Tipo de worker para los Glue Jobs (G.025X, G.1X, G.2X). G.1X = mínimo con soporte Spark."
+  type        = string
+  default     = "G.1X"
+}
+
+variable "glue_num_workers" {
+  description = "Número de workers para los Glue Jobs. Mínimo 2 (1 driver + 1 executor)."
+  type        = number
+  default     = 2
+}
+
+variable "glue_timeout_minutes" {
+  description = "Timeout en minutos para cada Glue Job."
+  type        = number
+  default     = 30
+}
+
+variable "raw_table_prefixes" {
+  description = "Lista de entidades/tablas en la capa raw y silver. Define carpetas S3 y paths de Crawlers."
+  type        = list(string)
+  default     = ["customers", "products", "orders", "order_items"]
+}
+
+variable "gold_table_prefixes" {
+  description = "Lista de tablas en la capa gold. Define paths del Crawler gold."
+  type        = list(string)
+  default     = ["dim_customers", "dim_products", "fact_orders", "agg_daily_revenue"]
+}
+
 variable "enable_quicksight" {
   description = "Habilitar el módulo de QuickSight (Subscription + Dashboard). Free Trial 30 días."
   type        = bool

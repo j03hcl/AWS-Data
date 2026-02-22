@@ -34,3 +34,18 @@ variable "silver_bucket_arn" {
 variable "gold_bucket_arn" {
   type = string
 }
+
+variable "raw_database_name" {
+  type        = string
+  description = "Nombre de la base de datos Glue para la capa raw."
+}
+
+variable "silver_database_name" {
+  type        = string
+  description = "Nombre de la base de datos Glue para la capa silver."
+}
+
+variable "gold_database_name" {
+  type        = string
+  description = "Nombre de la base de datos Glue para la capa gold."
+}

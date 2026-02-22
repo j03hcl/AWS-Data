@@ -14,5 +14,9 @@ terraform {
       source  = "Snowflake-Labs/snowflake"
       version = "~> 0.100"
     }
+    null = {
+      source  = "hashicorp/null"
+      version = "~> 3.0"
+    }
   }
 }

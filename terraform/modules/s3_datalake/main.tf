@@ -129,7 +129,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "athena_results" {
 # ── Carpetas placeholder en bucket raw ────────────────────────────────────────
 # Crea la estructura de directorios para los crawlers de Glue
 resource "aws_s3_object" "raw_folders" {
-  for_each = toset(["customers/", "products/", "orders/", "order_items/"])
+  for_each = toset([for t in var.raw_table_prefixes : "${t}/"])
 
   bucket  = aws_s3_bucket.buckets["raw"].id
   key     = each.value

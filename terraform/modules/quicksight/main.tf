@@ -58,6 +58,34 @@ resource "aws_quicksight_vpc_connection" "redshift" {
   ]
 }
 
+# ── Registro del usuario QuickSight (IAM user via CLI) ───────────────────────
+# aws_quicksight_user no soporta import → usamos null_resource + local-exec.
+# El "|| true" evita fallo si el usuario ya existe (idempotente).
+# El ARN del usuario IAM en QuickSight es siempre predecible:
+#   arn:aws:quicksight:REGION:ACCOUNT_ID:user/default/USERNAME
+resource "null_resource" "quicksight_admin_user" {
+  triggers = {
+    subscription_id  = aws_quicksight_account_subscription.main.id
+    admin_user       = var.quicksight_admin_user
+    aws_account_id   = var.aws_account_id
+  }
+
+  provisioner "local-exec" {
+    command = <<-EOT
+      aws quicksight register-user \
+        --aws-account-id ${var.aws_account_id} \
+        --namespace default \
+        --identity-type IAM \
+        --iam-arn arn:aws:iam::${var.aws_account_id}:user/${var.quicksight_admin_user} \
+        --user-role ADMIN \
+        --email ${var.quicksight_email} \
+        --region ${var.aws_region} || true
+    EOT
+  }
+
+  depends_on = [aws_quicksight_account_subscription.main]
+}
+
 # ── Data Source: Redshift Serverless ──────────────────────────────────────────
 resource "aws_quicksight_data_source" "redshift" {
   aws_account_id = var.aws_account_id

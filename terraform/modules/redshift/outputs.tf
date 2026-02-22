@@ -27,7 +27,7 @@ output "redshift_db_name" {
 }
 
 output "redshift_admin_username" {
-  value = "adminuser"
+  value = var.admin_username
 }
 
 output "redshift_admin_password" {

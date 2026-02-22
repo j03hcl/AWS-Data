@@ -1001,7 +1001,24 @@ resource "aws_quicksight_analysis" "main" {
     }
   }
 
+  # Permisos: usuario IAM registrado por null_resource.quicksight_admin_user.
+  # El ARN de un usuario IAM en QuickSight es siempre predecible:
+  #   arn:aws:quicksight:REGION:ACCOUNT_ID:user/default/USERNAME
+  permissions {
+    principal = "arn:aws:quicksight:${var.aws_region}:${var.aws_account_id}:user/default/${var.quicksight_admin_user}"
+    actions = [
+      "quicksight:RestoreAnalysis",
+      "quicksight:UpdateAnalysisPermissions",
+      "quicksight:DeleteAnalysis",
+      "quicksight:QueryAnalysis",
+      "quicksight:DescribeAnalysisPermissions",
+      "quicksight:DescribeAnalysis",
+      "quicksight:UpdateAnalysis",
+    ]
+  }
+
   depends_on = [
+    null_resource.quicksight_admin_user,
     aws_quicksight_data_set.redshift_fact_orders,
     aws_quicksight_data_set.redshift_agg_daily,
   ]

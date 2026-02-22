@@ -18,17 +18,17 @@ resource "aws_lakeformation_data_lake_settings" "main" {
 
 # ── Bases de datos Glue (una por capa del DataLake) ────────────────────────────
 resource "aws_glue_catalog_database" "raw" {
-  name        = "cenco-demo_raw"
-  description = "Capa raw (bronze): datos crudos de cencommerce en formato CSV."
+  name        = var.raw_database_name
+  description = "Capa raw (bronze): datos crudos en formato CSV."
 }
 
 resource "aws_glue_catalog_database" "silver" {
-  name        = "cenco-demo_silver"
+  name        = var.silver_database_name
   description = "Capa silver: datos limpios y tipados en formato Parquet."
 }
 
 resource "aws_glue_catalog_database" "gold" {
-  name        = "cenco-demo_gold"
+  name        = var.gold_database_name
   description = "Capa gold: star schema y agregados listos para análisis."
 }
 

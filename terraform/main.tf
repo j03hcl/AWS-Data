@@ -16,9 +16,10 @@ module "networking" {
 module "s3_datalake" {
   source = "./modules/s3_datalake"
 
-  project_name = var.project_name
-  environment  = var.environment
-  account_id   = data.aws_caller_identity.current.account_id
+  project_name       = var.project_name
+  environment        = var.environment
+  account_id         = data.aws_caller_identity.current.account_id
+  raw_table_prefixes = var.raw_table_prefixes
 }
 
 # ── IAM Roles ──────────────────────────────────────────────────────────────────
@@ -52,6 +53,9 @@ module "lake_formation" {
   raw_bucket_arn           = module.s3_datalake.raw_bucket_arn
   silver_bucket_arn        = module.s3_datalake.silver_bucket_arn
   gold_bucket_arn          = module.s3_datalake.gold_bucket_arn
+  raw_database_name        = "${var.redshift_db_name}_raw"
+  silver_database_name     = "${var.redshift_db_name}_silver"
+  gold_database_name       = "${var.redshift_db_name}_gold"
 
   depends_on = [module.iam, module.s3_datalake]
 }
@@ -76,6 +80,11 @@ module "glue" {
   redshift_admin_password = module.redshift.redshift_admin_password
   redshift_db_name        = module.redshift.redshift_db_name
   redshift_workgroup_name = module.redshift.workgroup_name
+  worker_type             = var.glue_worker_type
+  num_workers             = var.glue_num_workers
+  job_timeout_minutes     = var.glue_timeout_minutes
+  raw_table_prefixes      = var.raw_table_prefixes
+  gold_table_prefixes     = var.gold_table_prefixes
 
   depends_on = [module.lake_formation, module.redshift]
 }
@@ -84,12 +93,14 @@ module "glue" {
 module "redshift" {
   source = "./modules/redshift"
 
-  project_name       = var.project_name
-  environment        = var.environment
-  subnet_ids         = module.networking.private_subnet_ids
+  project_name    = var.project_name
+  environment     = var.environment
+  subnet_ids      = module.networking.private_subnet_ids
   security_group_ids = [module.networking.redshift_sg_id]
   redshift_role_arn  = module.iam.redshift_role_arn
   base_capacity      = var.redshift_base_capacity
+  db_name            = var.redshift_db_name
+  admin_username     = var.redshift_admin_username
 
   depends_on = [module.networking, module.iam]
 }
@@ -149,16 +160,15 @@ module "quicksight" {
   gold_database_name   = module.lake_formation.gold_database_name
 
   # Redshift
-  redshift_host     = split(":", module.redshift.workgroup_endpoint)[0]
-  redshift_port     = 5439
-  redshift_database = module.redshift.redshift_db_name
+  redshift_host       = split(":", module.redshift.workgroup_endpoint)[0]
+  redshift_database   = module.redshift.redshift_db_name
   redshift_secret_arn = module.redshift.redshift_secret_arn
 
   # Snowflake (opcional)
-  enable_snowflake    = var.enable_snowflake
-  snowflake_account   = var.enable_snowflake ? "${var.snowflake_organization}-${var.snowflake_account_name}" : ""
-  snowflake_username  = var.snowflake_username
-  snowflake_password  = var.snowflake_password
+  enable_snowflake  = var.enable_snowflake
+  snowflake_account = var.enable_snowflake ? "${var.snowflake_organization}-${var.snowflake_account_name}" : ""
+  snowflake_username = var.snowflake_username
+  snowflake_password = var.snowflake_password
 
   depends_on = [module.lake_formation, module.redshift, module.s3_datalake]
 }

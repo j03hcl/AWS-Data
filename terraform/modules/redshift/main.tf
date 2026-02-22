@@ -26,7 +26,7 @@ resource "aws_secretsmanager_secret_version" "redshift_admin" {
   secret_id = aws_secretsmanager_secret.redshift_admin.id
 
   secret_string = jsonencode({
-    username = "adminuser"
+    username = var.admin_username
     password = random_password.redshift_admin.result
     engine   = "redshift"
     dbname   = var.db_name
@@ -37,7 +37,7 @@ resource "aws_secretsmanager_secret_version" "redshift_admin" {
 # El namespace es el contenedor lógico: bases de datos, usuarios, snapshots
 resource "aws_redshiftserverless_namespace" "main" {
   namespace_name       = local.namespace_name
-  admin_username       = "adminuser"
+  admin_username       = var.admin_username
   admin_user_password  = random_password.redshift_admin.result
   db_name              = var.db_name
   iam_roles            = [var.redshift_role_arn]

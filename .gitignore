@@ -2,3 +2,6 @@ terraform/*tfstate*
 terraform/terraform.tfvars
 terraform/.terraform/
 .claude*
+e*o.md
+e*DE.md
+*.pdf

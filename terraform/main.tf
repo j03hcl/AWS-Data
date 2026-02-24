@@ -126,6 +126,23 @@ module "airflow_ec2" {
   depends_on = [module.networking, module.iam, module.s3_datalake, module.glue]
 }
 
+# ── AWS DataZone (habilitado si enable_datazone = true) ───────────────────────
+module "datazone" {
+  source = "./modules/datazone"
+  count  = var.enable_datazone ? 1 : 0
+
+  project_name         = var.project_name
+  environment          = var.environment
+  aws_region           = var.aws_region
+  account_id           = data.aws_caller_identity.current.account_id
+  gold_database_name   = module.lake_formation.gold_database_name
+  silver_database_name = module.lake_formation.silver_database_name
+  gold_bucket_arn      = module.s3_datalake.gold_bucket_arn
+  silver_bucket_arn    = module.s3_datalake.silver_bucket_arn
+
+  depends_on = [module.lake_formation, module.glue]
+}
+
 # ── Snowflake (habilitado si enable_snowflake = true) ──────────────────────────
 module "snowflake" {
   source = "./modules/snowflake"

@@ -115,3 +115,19 @@ output "gold_database_name" {
   description = "Nombre de la base de datos Glue para la capa gold."
   value       = module.lake_formation.gold_database_name
 }
+
+# ── AWS DataZone ───────────────────────────────────────────────────────────────
+output "datazone_domain_id" {
+  description = "ID del dominio AWS DataZone."
+  value       = var.enable_datazone ? module.datazone[0].domain_id : null
+}
+
+output "datazone_portal_url" {
+  description = "URL del portal web de AWS DataZone (catálogo y descubrimiento de datos)."
+  value       = var.enable_datazone ? module.datazone[0].domain_portal_url : null
+}
+
+output "datazone_project_id" {
+  description = "ID del proyecto DataZone e-commerce."
+  value       = var.enable_datazone ? module.datazone[0].project_id : null
+}

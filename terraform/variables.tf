@@ -96,6 +96,12 @@ variable "gold_table_prefixes" {
   default     = ["dim_customers", "dim_products", "fact_orders", "agg_daily_revenue"]
 }
 
+variable "enable_datazone" {
+  description = "Habilitar el módulo de AWS DataZone (gobierno, catálogo y descubrimiento de datos)."
+  type        = bool
+  default     = false
+}
+
 variable "enable_snowflake" {
   description = "Habilitar el módulo de Snowflake (External Stage). Requiere credenciales Snowflake."
   type        = bool

@@ -1,6 +1,6 @@
 # AWS CenCommerce Data
 
-Stack completo de **Data Engineering y Analytics** desplegado con Terraform sobre AWS. Demuestra una arquitectura de producción que va desde la ingesta de datos crudos hasta un Data Warehouse consultable, pasando por tres capas de transformación orquestadas con Apache Airflow.
+Stack completo de **Data Engineering y Analytics** desplegado con Terraform sobre AWS. Demuestra una arquitectura de producción que va desde la ingesta de datos crudos hasta un Data Warehouse consultable, pasando por tres capas de transformación orquestadas con Apache Airflow, con gobierno centralizado mediante AWS DataZone.
 
 ---
 
@@ -32,12 +32,18 @@ S3 DataLake
   ├── silver          ← Parquet limpio, tipado, sin duplicados
   │       │
   │   [Glue Crawler] → Glue Catalog (silver database)
+  │       │                    │
+  │       │              [DataZone Data Source: Silver]
+  │       │              catalogado para gobierno interno
   │       │
   └── gold            ← Star Schema en Parquet (Snappy)
           │                dim_customers, dim_products,
           │                fact_orders, agg_daily_revenue
           │
       [Glue Crawler] → Glue Catalog (gold database)
+          │                    │
+          │              [DataZone Data Source: Gold]
+          │              publicado para descubrimiento
           │
     ┌─────┴──────────────────────────────────┐
     │                                         │
@@ -49,6 +55,10 @@ gold.fact_orders       (25,000)        sin copiar datos
 gold.agg_daily_revenue (17,755)
 
         +── Lake Formation ──► Gobierno y permisos del catálogo
+        │
+        └── AWS DataZone ────► Catálogo, descubrimiento y gobierno
+                               Domain → Project → Environment
+                               Data Sources: silver + gold
 ```
 
 ---
@@ -60,8 +70,9 @@ gold.agg_daily_revenue (17,755)
 | S3 | DataLake multicapa (raw/silver/gold/airflow/scripts) |
 | AWS Glue | ETL Spark + Data Catalog + Crawlers |
 | Lake Formation | Gobierno de permisos sobre el catálogo |
+| **AWS DataZone** | **Catálogo empresarial, descubrimiento y gobierno de datos** |
 | Redshift Serverless | Data Warehouse analítico |
-| SnowFlake | Data Warehouse analítico |
+| Snowflake | Data Warehouse analítico (opcional) |
 | EC2 t2.micro | Apache Airflow con Docker LocalExecutor |
 | Secrets Manager | Credenciales Redshift (admin password) |
 | IAM | Roles granulares por servicio |
@@ -73,19 +84,20 @@ gold.agg_daily_revenue (17,755)
 ```
 aws-data-stack/
 ├── terraform/
-│   ├── main.tf                 # Módulo raíz — orquesta los 8 módulos
+│   ├── main.tf                 # Módulo raíz — orquesta los 9 módulos
 │   ├── variables.tf
 │   ├── outputs.tf
 │   ├── terraform.tfvars        # Tus valores (no commitear)
 │   ├── terraform.tfvars.example
 │   └── modules/
-│       ├── networking/         # VPC, subnets, security groups, SG rules
-│       ├── iam/                # Roles IAM (Glue, Redshift, Airflow EC2, Snowflake)
-│       ├── s3_datalake/        # 6 buckets: raw, silver, gold, airflow, scripts, athena
+│       ├── networking/         # VPC, subnets, security groups, VPC endpoints
+│       ├── iam/                # Roles IAM (Glue, Redshift, Airflow EC2, LF)
+│       ├── s3_datalake/        # 5 buckets: raw, silver, gold, airflow, scripts
 │       ├── lake_formation/     # Gobierno del catálogo + permisos por capa
-│       ├── glue/               # Crawlers x3, conexión JDBC, ETL jobs x3
+│       ├── glue/               # Crawlers x3, ETL jobs x3, clasificador CSV
 │       ├── redshift/           # Namespace + Workgroup Serverless + Secrets Manager
 │       ├── airflow_ec2/        # EC2 t2.micro + EIP + bootstrap Docker/Airflow
+│       ├── datazone/           # Dominio + Proyecto + Entorno + Data Sources (silver/gold)
 │       └── snowflake/          # External Stage sobre S3 gold (habilitación opcional)
 │
 ├── airflow/
@@ -130,10 +142,15 @@ cp terraform.tfvars.example terraform.tfvars
 Editar `terraform.tfvars` con tus valores:
 
 ```hcl
-project_name   = "acl-aws-demo"    # Prefijo para todos los recursos
+project_name   = "acl-aws"        # Prefijo para todos los recursos
+environment    = "demo"
 aws_region     = "us-east-1"
-your_ip_cidr   = "X.X.X.X/32"     # curl ifconfig.me
+your_ip_cidr   = "X.X.X.X/32"    # curl ifconfig.me
 ssh_public_key = "ssh-rsa AAA..."  # cat ~/.ssh/id_rsa.pub
+
+# Módulos opcionales
+enable_datazone  = true   # AWS DataZone: gobierno y catálogo
+enable_snowflake = false  # Snowflake: External Stage sobre S3 gold
 ```
 
 ### 2. Validar el entorno
@@ -153,8 +170,12 @@ terraform plan -out=demo.tfplan
 terraform apply demo.tfplan
 ```
 
-**Tiempo estimado:** 8-12 minutos. El orden de creación está gestionado por `depends_on`:
-`networking → iam → s3 → lake_formation → glue → redshift → airflow_ec2`
+**Tiempo estimado:** 10-15 minutos. El orden de creación está gestionado por `depends_on`:
+
+```
+networking → iam → s3 → lake_formation → glue → redshift → airflow_ec2
+                                      └──────────────────────────────→ datazone
+```
 
 > **Lake Formation:** El módulo `lake_formation` usa `aws_lakeformation_data_lake_settings`
 > que elimina el fallback IAM. El ARN del caller de Terraform debe estar incluido en los admins
@@ -193,7 +214,6 @@ aws s3 sync airflow/dags/ \
 Esperar ~5 minutos para que el EC2 termine su inicialización (Docker + Airflow):
 
 ```bash
-# Ver la URL con la Elastic IP
 terraform -chdir=terraform output airflow_ui_url
 ```
 
@@ -210,8 +230,6 @@ En la UI de Airflow:
 2. Trigger manual → monitorear las 8 tareas
 3. Tiempo estimado de completación: **25-35 minutos**
 
-El pipeline ejecuta secuencialmente:
-
 | # | Tarea | Servicio | Tiempo aprox. |
 |---|---|---|---|
 | 1 | `check_raw_data_exists` | S3KeySensor | ~5s |
@@ -223,11 +241,22 @@ El pipeline ejecuta secuencialmente:
 | 7 | `load_redshift` | Glue Job G.1X x2 | ~10 min |
 | 8 | `trigger_data_quality` | TriggerDagRunOperator | ~5s |
 
+### 8. Acceder al portal de DataZone
+
+Una vez desplegado, obtener la URL del portal:
+
+```bash
+terraform -chdir=terraform output datazone_portal_url
+```
+
+En el portal puedes:
+- Buscar y descubrir los assets de la capa gold (4 tablas publicadas automáticamente)
+- Ver el linaje y metadata de cada tabla
+- Gestionar suscripciones a datasets entre proyectos
+
 ---
 
 ## Datos de Ejemplo
-
-El generador produce datos realistas de cencommerce:
 
 | Entidad | Cantidad | Detalles |
 |---|---|---|
@@ -285,8 +314,6 @@ El generador produce datos realistas de cencommerce:
 
 ### `gold.agg_daily_revenue` — 17,755 filas
 
-Tabla pre-agregada: revenue diario por país y categoría.
-
 | Columna | Tipo | Descripción |
 |---|---|---|
 | order_date | DATE | Fecha de agregación |
@@ -304,10 +331,7 @@ Tabla pre-agregada: revenue diario por país y categoría.
 
 ## Verificación de Datos en Redshift
 
-Usando el **Redshift Query Editor v2** (o AWS CLI con Data API):
-
 ```bash
-# Contar filas en cada tabla gold
 aws redshift-data execute-statement \
   --workgroup-name <workgroup_name> \
   --database cenco-demo \
@@ -316,8 +340,6 @@ aws redshift-data execute-statement \
          UNION ALL SELECT 'fact_orders', COUNT(*) FROM gold.fact_orders
          UNION ALL SELECT 'agg_daily_revenue', COUNT(*) FROM gold.agg_daily_revenue"
 ```
-
-Resultado esperado tras un run completo:
 
 | tabla | count |
 |---|---|
@@ -397,17 +419,49 @@ GROUP BY category, price_tier
 ORDER BY total_revenue DESC;
 ```
 
-```sql
--- Tendencia diaria de revenue (últimos 30 días)
-SELECT
-    order_date,
-    SUM(total_revenue)       AS revenue,
-    SUM(num_distinct_orders) AS ordenes,
-    SUM(unique_customers)    AS clientes
-FROM CENCO_DEMO.PUBLIC.AGG_DAILY_REVENUE
-WHERE order_date >= DATEADD('day', -30, CURRENT_DATE)
-GROUP BY order_date
-ORDER BY order_date DESC;
+---
+
+## AWS DataZone: Gobierno y Catálogo
+
+El módulo `terraform/modules/datazone/` despliega un dominio completo de gobierno de datos.
+
+### Recursos desplegados
+
+| Recurso | Nombre | Descripción |
+|---|---|---|
+| Domain | `acl-aws-demo-domain` | Contenedor principal del catálogo |
+| Blueprint | DefaultDataLake | Soporte para S3 + Glue + Athena |
+| Project | `acl-aws-ecommerce` | Proyecto de datos e-commerce |
+| Environment | `acl-aws-datalake-env` | Entorno conectado al Glue Catalog |
+| Data Source | Gold Layer - Star Schema | Publica 4 tablas automáticamente |
+| Data Source | Silver Layer - Cleaned Data | Cataloga sin publicar (gobierno interno) |
+
+### Roles IAM creados
+
+| Rol | Política | Uso |
+|---|---|---|
+| `dz-domain-execution` | `AmazonDataZoneDomainExecutionRolePolicy` | Acciones del dominio |
+| `dz-manage-access` | `AmazonDataZoneGlueManageAccessRolePolicy` | Gestión de permisos LF |
+| `dz-provisioning` | Política inline | Provisiona entornos Glue/Athena |
+
+### Activación
+
+Habilitado por defecto en `terraform.tfvars`:
+
+```hcl
+enable_datazone = true
+```
+
+Para deshabilitar:
+
+```hcl
+enable_datazone = false
+```
+
+### Acceso al portal
+
+```bash
+terraform -chdir=terraform output datazone_portal_url
 ```
 
 ---
@@ -416,58 +470,40 @@ ORDER BY order_date DESC;
 
 El módulo `terraform/modules/snowflake/` está deshabilitado por defecto (`count = 0`).
 
-### Prerrequisito
-
-Crear cuenta Snowflake (trial gratuito 30 días): https://signup.snowflake.com/
-
 ### Pasos de activación
 
-**1. Habilitar en Terraform:**
+**1. Habilitar en `terraform.tfvars`:**
 
 ```hcl
-# terraform/terraform.tfvars
 enable_snowflake       = true
-snowflake_account      = "abc12345.us-east-1"   # URL de Snowflake
+snowflake_organization = "ORGNAME"
+snowflake_account_name = "ACCOUNT"
 snowflake_username     = "usuario"
 snowflake_password     = "password"
 ```
 
-**2. Agregar el provider Snowflake en `terraform/versions.tf`:**
-
-```hcl
-snowflake = {
-  source  = "Snowflake-Labs/snowflake"
-  version = "~> 0.87"
-}
-```
-
-**3. Aplicar:**
+**2. Aplicar:**
 
 ```bash
 terraform apply
 ```
 
-**4. Actualizar trust policy del IAM Role (post-apply manual):**
+**3. Actualizar trust policy del IAM Role (post-apply manual):**
 
-En Snowflake Worksheets (modo SQL):
+En Snowflake Worksheets:
 
 ```sql
 DESC INTEGRATION CENCO_DEMO_S3_GOLD_INTEGRATION;
 ```
 
-Copiar los valores de:
-- `STORAGE_AWS_IAM_USER_ARN` → ej: `arn:aws:iam::837042614963:user/c59i1000-s`
-- `STORAGE_AWS_EXTERNAL_ID` → ej: `PTC03580_SFCRole=2_YFbys...`
+Copiar `STORAGE_AWS_IAM_USER_ARN` y `STORAGE_AWS_EXTERNAL_ID` y actualizar el trust policy del role `snowflake-s3-gold-integration` en IAM.
 
-Actualizar el trust policy del role `snowflake-s3-gold-integration` en IAM con esos valores.
-
-**5. Crear las External Tables en Snowflake:**
+**4. Crear las External Tables en Snowflake:**
 
 ```sql
 USE DATABASE CENCO_DEMO;
 USE SCHEMA PUBLIC;
 
--- Tabla de hechos (lee Parquet desde S3 gold sin copiar datos)
 CREATE OR REPLACE EXTERNAL TABLE FACT_ORDERS (
   order_item_id  NUMBER  AS ($1:order_item_id::NUMBER),
   order_id       NUMBER  AS ($1:order_id::NUMBER),
@@ -486,7 +522,6 @@ CREATE OR REPLACE EXTERNAL TABLE FACT_ORDERS (
   AUTO_REFRESH=FALSE
   FILE_FORMAT=(TYPE=PARQUET);
 
--- Tabla pre-agregada
 CREATE OR REPLACE EXTERNAL TABLE AGG_DAILY_REVENUE (
   order_date          DATE    AS ($1:order_date::DATE),
   country             VARCHAR AS ($1:country::VARCHAR),
@@ -505,12 +540,10 @@ CREATE OR REPLACE EXTERNAL TABLE AGG_DAILY_REVENUE (
 
 ## Re-deploy (terraform destroy + apply)
 
-El stack está diseñado para re-crearse limpiamente:
-
 ```bash
 cd terraform
 terraform destroy     # ~5 min
-terraform apply       # ~10 min
+terraform apply       # ~12 min
 ```
 
 **Pasos manuales después de un apply desde cero:**
@@ -526,21 +559,7 @@ terraform apply       # ~10 min
    aws s3 sync airflow/dags/ s3://<airflow_bucket>/dags/
    ```
 
-3. Configurar variables en Airflow UI (`Admin → Variables`) o via CLI.
-
-4. Si Snowflake está activo: repetir el paso de actualización del trust policy con los nuevos valores de `DESC INTEGRATION`.
-
----
-
-### Lake Formation — Orden de dependencias
-
-```
-s3 → iam → lake_formation → glue
-```
-
-El recurso `aws_lakeformation_data_lake_settings` elimina el fallback IAM del catálogo.
-Una vez activo, todos los permisos son explícitos: solo las entidades registradas en
-Lake Formation pueden leer o escribir en el catálogo.
+3. Si Snowflake está activo: repetir el paso de actualización del trust policy.
 
 ---
 
@@ -549,15 +568,19 @@ Lake Formation pueden leer o escribir en el catálogo.
 ```
 Lake Formation Admin
         │
-        ├── Glue Role ───────── ALL en raw/silver/gold databases
-        │                       ALL en los 3 crawlers
-        ├── Redshift Role ────── SELECT en gold database
-        │                       redshift-serverless:GetCredentials
-        ├── Airflow EC2 Role ─── glue:StartJobRun, glue:GetJobRun
-        │                       glue:StartCrawler, glue:GetCrawler
-        │                       s3:GetObject en raw bucket
-        ├── Snowflake Role ───── s3:GetObject, s3:ListBucket en gold bucket
-        └── Tu usuario IAM ───── Admin (gestión via Terraform)
+        ├── Glue Role ──────────── ALL en raw/silver/gold databases
+        │                          ALL en los 3 crawlers
+        ├── Redshift Role ────────── SELECT en gold database
+        │                          redshift-serverless:GetCredentials
+        ├── Airflow EC2 Role ─────── glue:StartJobRun, glue:GetJobRun
+        │                          glue:StartCrawler, glue:GetCrawler
+        │                          s3:GetObject en raw bucket
+        ├── DataZone Manage Access ─ lakeformation:GrantPermissions/RevokePermissions
+        │   (dz-manage-access)       Glue catalog read
+        ├── DataZone Provisioning ── glue:CreateDatabase, athena:CreateWorkGroup
+        │   (dz-provisioning)        s3 gold/silver, cloudformation:CreateStack
+        ├── Snowflake Role ────────── s3:GetObject, s3:ListBucket en gold bucket
+        └── Tu usuario IAM ────────── Admin (gestión via Terraform)
 ```
 
 ## Outputs de Terraform
@@ -567,4 +590,7 @@ terraform -chdir=terraform output airflow_ui_url               # URL de Airflow
 terraform -chdir=terraform output scripts_bucket_name          # Bucket de scripts
 terraform -chdir=terraform output airflow_bucket_name          # Bucket de Airflow
 terraform -chdir=terraform output redshift_workgroup_endpoint  # Host:port de Redshift
+terraform -chdir=terraform output datazone_portal_url          # Portal de DataZone
+terraform -chdir=terraform output datazone_domain_id           # ID del dominio DataZone
+terraform -chdir=terraform output datazone_project_id          # ID del proyecto DataZone
 ```

@@ -48,7 +48,6 @@ gold.dim_products      (500)           Lee Parquet directamente
 gold.fact_orders       (25,000)        sin copiar datos
 gold.agg_daily_revenue (17,755)
 
-        +── Athena ──► Queries ad-hoc directas sobre S3 gold
         +── Lake Formation ──► Gobierno y permisos del catálogo
 ```
 
@@ -58,14 +57,13 @@ gold.agg_daily_revenue (17,755)
 
 | Servicio | Rol en la arquitectura |
 |---|---|
-| S3 | DataLake multicapa (raw/silver/gold/airflow/scripts/athena) |
+| S3 | DataLake multicapa (raw/silver/gold/airflow/scripts) |
 | AWS Glue | ETL Spark + Data Catalog + Crawlers |
 | Lake Formation | Gobierno de permisos sobre el catálogo |
 | Redshift Serverless | Data Warehouse analítico |
 | SnowFlake | Data Warehouse analítico |
 | EC2 t2.micro | Apache Airflow con Docker LocalExecutor |
 | Secrets Manager | Credenciales Redshift (admin password) |
-| Athena | Queries ad-hoc sobre gold layer |
 | IAM | Roles granulares por servicio |
 
 ---
@@ -412,20 +410,6 @@ GROUP BY order_date
 ORDER BY order_date DESC;
 ```
 
-### Athena — Queries ad-hoc sobre gold layer
-
-```sql
--- Consulta sobre la capa gold directamente desde S3 (sin cargar a ningún DW)
-SELECT
-    country,
-    SUM(line_total)          AS revenue,
-    COUNT(DISTINCT order_id) AS ordenes
-FROM "cenco-demo_gold"."fact_orders"
-WHERE order_status = 'delivered'
-GROUP BY country
-ORDER BY revenue DESC;
-```
-
 ---
 
 ## Snowflake: Activación y Configuración
@@ -576,77 +560,11 @@ Lake Formation Admin
         └── Tu usuario IAM ───── Admin (gestión via Terraform)
 ```
 
----
-
-## AWS QuickSight: BI Dashboard
-
-QuickSight despliega un dashboard interactivo sobre los datos del DataLake y Redshift Serverless, sin necesidad de infraestructura adicional.
-
-### Activación
-
-**1. Configurar en `terraform/terraform.tfvars`:**
-
-```hcl
-enable_quicksight     = true
-quicksight_email      = "tu@acl.com"     # Recibe notificaciones de suscripción
-quicksight_admin_user = "tu-iam-username"  # Nombre del usuario IAM en QuickSight
-```
-
-**2. Aplicar:**
-
-```bash
-terraform apply
-```
-
-**3. Ver el dashboard:**
-
-```bash
-terraform -chdir=terraform output quicksight_dashboard_url
-```
-
-### Arquitectura del Dashboard
-
-```
-QuickSight
-├── Data Sources
-│   ├── Athena      → S3 gold layer (via Glue Catalog)
-│   ├── Redshift    → VPC Connection → private subnet → Redshift Serverless
-│   └── Snowflake   → (opcional) CENCO_DEMO.PUBLIC.*
-│
-├── Datasets SPICE (import 1x, sin costo por query Athena en vivo)
-│   ├── athena_fact_orders       ← cenco-demo_gold.fact_orders (Athena)
-│   ├── athena_agg_daily         ← cenco-demo_gold.agg_daily_revenue (Athena)
-│   ├── redshift_fact_orders     ← gold.fact_orders (Redshift)
-│   ├── redshift_agg_daily       ← gold.agg_daily_revenue (Redshift)
-│   ├── snowflake_fact_orders    ← FACT_ORDERS (Snowflake, si habilitado)
-│   └── snowflake_agg_daily      ← AGG_DAILY_REVENUE (Snowflake, si habilitado)
-│
-└── Dashboard: "cencommerce Analytics"
-    ├── Sheet 1: Redshift — Executive Overview
-    │   └── KPIs (Revenue, Orders, Customers) + Line chart mensual + Bar por status
-    ├── Sheet 2: Snowflake — Executive Overview
-    │   └── Mismos KPIs desde Snowflake (comparación de motores)
-    ├── Sheet 3: Ventas por Categoría & Producto
-    │   └── Bar Revenue por país + Bar por categoría + Bar por price tier
-    │       + Donut Revenue % por categoría + Bar margen por categoría
-    │       + Table resumen (categoría, tier, revenue, órdenes, unidades, margen)
-    ├── Sheet 4: Análisis de Clientes
-    │   └── Bar Orders por age group + Bar Revenue por categoría x age group (stacked)
-    │       + KPI Unique Customers + Bar Revenue por age group + Bar Revenue por país
-    ├── Sheet 5: Data Lineage
-    │   └── Table daily metrics del gold layer (fecha, país, categoría, revenue, órdenes)
-    └── Sheet 6: Tendencia Temporal
-        └── Line Revenue diario + Line Revenue mensual por categoría (series)
-            + Bar Revenue mensual + Line Clientes únicos diarios
-```
-
 ## Outputs de Terraform
 
 ```bash
-terraform -chdir=terraform output airflow_ui_url           # URL de Airflow
-terraform -chdir=terraform output scripts_bucket_name      # Bucket de scripts
-terraform -chdir=terraform output airflow_bucket_name      # Bucket de Airflow
+terraform -chdir=terraform output airflow_ui_url               # URL de Airflow
+terraform -chdir=terraform output scripts_bucket_name          # Bucket de scripts
+terraform -chdir=terraform output airflow_bucket_name          # Bucket de Airflow
 terraform -chdir=terraform output redshift_workgroup_endpoint  # Host:port de Redshift
-terraform -chdir=terraform output quicksight_dashboard_url # URL del dashboard BI
-terraform -chdir=terraform output quicksight_console_url   # URL de la consola QuickSight
 ```

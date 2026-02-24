@@ -96,24 +96,6 @@ variable "gold_table_prefixes" {
   default     = ["dim_customers", "dim_products", "fact_orders", "agg_daily_revenue"]
 }
 
-variable "enable_quicksight" {
-  description = "Habilitar el módulo de QuickSight (Subscription + Dashboard). Free Trial 30 días."
-  type        = bool
-  default     = false
-}
-
-variable "quicksight_email" {
-  description = "Email del administrador de QuickSight. Requerido si enable_quicksight = true."
-  type        = string
-  default     = ""
-}
-
-variable "quicksight_admin_user" {
-  description = "Nombre del usuario IAM en QuickSight que recibe permisos de admin. Por defecto 'admin'."
-  type        = string
-  default     = "admin"
-}
-
 variable "enable_snowflake" {
   description = "Habilitar el módulo de Snowflake (External Stage). Requiere credenciales Snowflake."
   type        = bool

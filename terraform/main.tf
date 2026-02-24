@@ -35,8 +35,6 @@ module "iam" {
   gold_bucket_arn           = module.s3_datalake.gold_bucket_arn
   scripts_bucket_arn        = module.s3_datalake.scripts_bucket_arn
   airflow_bucket_arn        = module.s3_datalake.airflow_bucket_arn
-  athena_results_bucket_arn = module.s3_datalake.athena_results_bucket_arn
-
   depends_on = [module.s3_datalake]
 }
 
@@ -126,51 +124,6 @@ module "airflow_ec2" {
   redshift_loader_job_name      = module.glue.redshift_loader_job_name
 
   depends_on = [module.networking, module.iam, module.s3_datalake, module.glue]
-}
-
-# ── QuickSight (habilitado si enable_quicksight = true) ────────────────────────
-module "quicksight" {
-  count  = var.enable_quicksight ? 1 : 0
-  source = "./modules/quicksight"
-
-  project_name   = var.project_name
-  environment    = var.environment
-  aws_region     = var.aws_region
-  aws_account_id = data.aws_caller_identity.current.account_id
-
-  # QuickSight
-  quicksight_email      = var.quicksight_email
-  quicksight_admin_user = var.quicksight_admin_user
-
-  # Networking
-  vpc_id             = module.networking.vpc_id
-  private_subnet_ids = module.networking.private_subnet_ids
-  redshift_sg_id     = module.networking.redshift_sg_id
-
-  # S3
-  raw_bucket_arn             = module.s3_datalake.raw_bucket_arn
-  silver_bucket_arn          = module.s3_datalake.silver_bucket_arn
-  gold_bucket_arn            = module.s3_datalake.gold_bucket_arn
-  athena_results_bucket_arn  = module.s3_datalake.athena_results_bucket_arn
-  athena_results_bucket_name = module.s3_datalake.athena_results_bucket_name
-
-  # Glue Catalog
-  raw_database_name    = module.lake_formation.raw_database_name
-  silver_database_name = module.lake_formation.silver_database_name
-  gold_database_name   = module.lake_formation.gold_database_name
-
-  # Redshift
-  redshift_host       = split(":", module.redshift.workgroup_endpoint)[0]
-  redshift_database   = module.redshift.redshift_db_name
-  redshift_secret_arn = module.redshift.redshift_secret_arn
-
-  # Snowflake (opcional)
-  enable_snowflake  = var.enable_snowflake
-  snowflake_account = var.enable_snowflake ? "${var.snowflake_organization}-${var.snowflake_account_name}" : ""
-  snowflake_username = var.snowflake_username
-  snowflake_password = var.snowflake_password
-
-  depends_on = [module.lake_formation, module.redshift, module.s3_datalake]
 }
 
 # ── Snowflake (habilitado si enable_snowflake = true) ──────────────────────────

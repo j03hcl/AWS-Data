@@ -7,7 +7,6 @@ locals {
     gold           = "${var.project_name}-gold-${local.suffix}"
     airflow        = "${var.project_name}-airflow-${local.suffix}"
     scripts        = "${var.project_name}-scripts-${local.suffix}"
-    athena_results = "${var.project_name}-athena-${local.suffix}"
   }
 }
 
@@ -58,7 +57,7 @@ resource "aws_s3_bucket_versioning" "data_layers" {
 }
 
 resource "aws_s3_bucket_versioning" "operational" {
-  for_each = toset(["airflow", "scripts", "athena_results"])
+  for_each = toset(["airflow", "scripts"])
 
   bucket = aws_s3_bucket.buckets[each.key].id
 
@@ -106,22 +105,6 @@ resource "aws_s3_bucket_lifecycle_configuration" "silver" {
 
     noncurrent_version_expiration {
       noncurrent_days = 7
-    }
-  }
-}
-
-# Athena results: expirar en 7 días (son efímeros)
-resource "aws_s3_bucket_lifecycle_configuration" "athena_results" {
-  bucket = aws_s3_bucket.buckets["athena_results"].id
-
-  rule {
-    id     = "expire-results"
-    status = "Enabled"
-
-    filter {}
-
-    expiration {
-      days = 7
     }
   }
 }

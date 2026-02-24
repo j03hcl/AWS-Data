@@ -15,11 +15,6 @@ vpc_cidr = "10.0.0.0/16"
 # Redshift Serverless
 redshift_base_capacity = 8
 
-# ── QuickSight (opcional) ─────────────────────────────────────────────────────
-# enable_quicksight     = false
-# quicksight_email      = "XXX"
-# quicksight_admin_user = "XXX"
-
 # ── Snowflake (opcional) ──────────────────────────────────────────────────────
 enable_snowflake = false
 

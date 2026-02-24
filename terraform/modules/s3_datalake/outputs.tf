@@ -38,10 +38,3 @@ output "airflow_bucket_arn" {
   value = aws_s3_bucket.buckets["airflow"].arn
 }
 
-output "athena_results_bucket_name" {
-  value = aws_s3_bucket.buckets["athena_results"].id
-}
-
-output "athena_results_bucket_arn" {
-  value = aws_s3_bucket.buckets["athena_results"].arn
-}

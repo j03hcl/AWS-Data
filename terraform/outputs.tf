@@ -41,11 +41,6 @@ output "airflow_bucket_name" {
   value       = module.s3_datalake.airflow_bucket_name
 }
 
-output "athena_results_bucket_name" {
-  description = "Nombre del bucket S3 para resultados de Athena."
-  value       = module.s3_datalake.athena_results_bucket_name
-}
-
 # ── Glue ─────────────────────────────────────────────────────────────────────
 output "raw_crawler_name" {
   description = "Nombre del Glue Crawler para la capa raw."
@@ -103,17 +98,6 @@ output "airflow_ui_url" {
 output "airflow_ssh_command" {
   description = "Comando SSH para conectarse a la EC2 de Airflow."
   value       = "ssh -i ~/.ssh/id_rsa ec2-user@${module.airflow_ec2.elastic_ip}"
-}
-
-# ── QuickSight ────────────────────────────────────────────────────────────────
-output "quicksight_dashboard_url" {
-  description = "URL del dashboard de QuickSight (solo si enable_quicksight = true)."
-  value       = var.enable_quicksight ? module.quicksight[0].dashboard_url : "QuickSight no habilitado (enable_quicksight = false)."
-}
-
-output "quicksight_console_url" {
-  description = "URL de la consola de QuickSight."
-  value       = var.enable_quicksight ? module.quicksight[0].quicksight_console_url : "QuickSight no habilitado."
 }
 
 # ── Lake Formation ────────────────────────────────────────────────────────────

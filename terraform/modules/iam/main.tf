@@ -202,15 +202,6 @@ resource "aws_iam_policy" "airflow_custom" {
         ]
       },
       {
-        Sid    = "AthenaResults"
-        Effect = "Allow"
-        Action = ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
-        Resource = [
-          var.athena_results_bucket_arn,
-          "${var.athena_results_bucket_arn}/*",
-        ]
-      },
-      {
         Sid    = "RedshiftServerlessQuery"
         Effect = "Allow"
         Action = [

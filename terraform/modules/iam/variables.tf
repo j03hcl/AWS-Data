@@ -34,6 +34,3 @@ variable "airflow_bucket_arn" {
   type = string
 }
 
-variable "athena_results_bucket_arn" {
-  type = string
-}
